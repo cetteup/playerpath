@@ -57,12 +57,20 @@ func (h *Handler) handleForward(c echo.Context, pv provider.Provider) error {
 		return err
 	}
 	u = u.JoinPath(c.Request().URL.Path)
-	u.RawQuery = c.Request().URL.RawQuery
 
 	req, err := http.NewRequestWithContext(c.Request().Context(), c.Request().Method, u.String(), c.Request().Body)
 	if err != nil {
 		return err
 	}
+
+	// Some URLs may contain unescaped fragment control characters (#) in player nicks,
+	// which `url.Parse` inside `http.NewRequestWithContext` would interpret as the start of a fragment.
+	// A URL like "/ASP/VerifyPlayer.aspx?auth=abc&SoldierNick=player#&pid=123" would be split into
+	// Path: /ASP/VerifyPlayer.aspx
+	// RawQuery: auth=abc&SoldierNick=player
+	// Fragment: &pid=123
+	// Thus, we set the raw query using the original value *after* building the request.
+	req.URL.RawQuery = c.Request().URL.RawQuery
 
 	// Make any required modifications to the outgoing request
 	for _, modifier := range h.modifiers.request {
